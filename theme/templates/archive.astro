@@ -3,7 +3,7 @@ import { getCollection } from "astro:content";
 import { hasTag, path } from "@cosense-site-kit/theme-utils";
 import { loadStructure } from "../lib/config";
 import type { GetStaticPaths, PaginateFunction } from "astro";
-import Card from "../components/Card.astro";
+import TimelineItem from "../components/TimelineItem.astro";
 import Layout from "../components/Layout.astro";
 import Pagination from "../components/Pagination.astro";
 import SectionHeader from "../components/SectionHeader.astro";
@@ -98,18 +98,19 @@ const rows = entries.map((entry, i) => {
     <section>
       {entries.length === 0 && <p class="summary">まだ記事がありません。</p>}
       <FiscalJump years={jumpYears} />
-      <ul class="card-grid">
+      {/* 縦のタイムライン（トップのブログ欄と同じ形）。年度が変わるところに見出し */}
+      <ol class="timeline">
         {rows.map(({ entry, divider }) => (
           <Fragment>
             {divider && (
-              <li class="fy-divider">
+              <li class="timeline-year">
                 <h2 class="fy-heading" id={divider.anchor ? fiscalId(divider.year) : undefined}>{fiscalLabel(divider.year)}</h2>
               </li>
             )}
-            <Card entry={entry} />
+            <TimelineItem entry={entry} />
           </Fragment>
         ))}
-      </ul>
+      </ol>
       {pageInfo && <Pagination {...pageInfo} />}
     </section>
   ) : (

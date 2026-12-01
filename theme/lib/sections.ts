@@ -112,6 +112,9 @@ export async function backLinkFor(tags: string[]) {
     const s = await sectionInfo("works");
     return { href: s.href, label: `${s.ja}一覧`, en: s.en };
   }
+  if (hasTag(tags, handaConfig.tags.news || "news")) {
+    return { href: sitePath("news"), label: "お知らせ一覧", en: "News" };
+  }
   // 一覧に属さないページ（概要など）はホームへ
   return homeBack();
 }

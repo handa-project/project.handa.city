@@ -330,6 +330,18 @@ html.vt-old .site-footer { view-transition-name: page-footer-old; }
 ::view-transition-old(root),
 ::view-transition-new(root) { animation: none; }
 
+/* メニューバーは画面遷移の間もそのまま出しておく。
+   名前を付けて背景とは別に扱い、前後のページで重ね替えるだけにする（動かさない・薄くしない）。
+   ホームへ移るとき、トップ写真の光（HeroSlides.astro の .hero-glow。写真の上 140px まではみ出す）が
+   中身（page-main）といっしょに背景より手前に描かれ、メニューバーの上に重なって一瞬隠していた（Mac の Safari の画面収録で確認。Chrome では起きなかった）。
+   メニューバーに名前を付けると、中身より手前（z-index の順）に描かれるので隠れない */
+.site-header { view-transition-name: site-header; }
+::view-transition-group(site-header),
+::view-transition-new(site-header) { animation: none; }
+::view-transition-old(site-header) { animation: none; display: none; }
+/* 念のため、重なりの順も明示して必ずいちばん手前に（ブラウザによって順番の決め方がずれても隠れないように） */
+::view-transition-group(site-header) { z-index: 100; }
+
 /* 前の中身はすっと消え、次の中身はほんの少し下からフェードイン */
 ::view-transition-group(*) { animation-duration: 0.4s; }
 ::view-transition-old(page-main-old),

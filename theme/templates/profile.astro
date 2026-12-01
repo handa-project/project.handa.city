@@ -52,7 +52,7 @@ const description = isMember ? lead : page.summary;
   <article class="profile" data-pagefind-body>
     <BackLink back={back} />
     <SectionHeader en={navSection?.en ?? back?.en} title={heading}>
-      {info && <div class="profile-chips"><MemberChips role={info.role} dept={info.dept} grade={info.grade} size="md" /></div>}
+      {info && <div class="profile-chips"><MemberChips role={info.role} dept={info.dept} grade={info.grade} duties={info.duties} size="md" /></div>}
     </SectionHeader>
 
     {blocks.length > 0 && <PageContent blocks={blocks as typeof page.blocks} />}

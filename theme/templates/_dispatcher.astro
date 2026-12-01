@@ -21,7 +21,8 @@ const TEMPLATES: Record<string, typeof Page> = {
 export async function getStaticPaths() {
   // HAnDA: スライド写真用のページ（トップ写真）は、単独のページとしては出さない
   // お問い合わせ用のページも同様（内容は /contact に表示される）
-  const hidden = new Set([await slidesPageTitle(), handaConfig.contact.page].filter(Boolean));
+  // 「ロゴ・PV」のページも同様（内容はトップのお問い合わせ欄の上に表示される）
+  const hidden = new Set([await slidesPageTitle(), handaConfig.contact.page, handaConfig.works?.brandPage].filter(Boolean));
   return (await pagePaths()).filter((p) => !hidden.has(p.props.entry.data.title));
 }
 
