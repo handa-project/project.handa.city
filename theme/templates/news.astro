@@ -1,0 +1,31 @@
+---
+// /news — お知らせの一覧。#news タグのページを新しい順に、縦のタイムラインで並べる（年度で区切る）。
+// 書き方は lib/news.ts の先頭を参照
+import Layout from "../components/Layout.astro";
+import SectionHeader from "../components/SectionHeader.astro";
+import BackLink from "../components/BackLink.astro";
+import TimelineItem from "../components/TimelineItem.astro";
+import { entryFiscalYear, fiscalId, fiscalLabel, groupByFiscalYear } from "../lib/fiscal";
+import { homeBack } from "../lib/sections";
+import { handaConfig } from "../lib/config";
+import { loadNews, newsLink } from "../lib/news";
+
+const news = await loadNews();
+const groups = groupByFiscalYear(news, (e) => entryFiscalYear(e.data));
+const intro = handaConfig.intros.news;
+---
+<Layout title="お知らせ" description={intro} hideToc>
+  <BackLink back={homeBack()} />
+  <SectionHeader en="News" title="お知らせ" lead={intro} />
+  {news.length === 0 && <p class="summary">まだお知らせはありません。</p>}
+  {news.length > 0 && (
+    <ol class="timeline">
+      {groups.map((g) => (
+        <Fragment>
+          {groups.length > 1 && <li class="timeline-year"><h2 class="fy-heading" id={fiscalId(g.year)}>{fiscalLabel(g.year)}</h2></li>}
+          {g.items.map((e) => <TimelineItem entry={e} href={newsLink(e)} />)}
+        </Fragment>
+      ))}
+    </ol>
+  )}
+</Layout>

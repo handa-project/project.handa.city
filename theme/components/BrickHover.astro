@@ -1,0 +1,135 @@
+---
+// HAnDA: 背景のレンガの壁で、カーソルが乗ったレンガがすぐに濃くなり（動かした軌道がわかる程度）、
+//   長く乗せているとさらに濃くなる（3 秒で最も濃く）。離れたあとはその色からゆっくり元の色に戻る（通った跡が残って消える）。
+//   平面のデザインに合わせて、形は動かさず影も付けない（色だけ変える）
+// - 白いパネルの外側（レンガが見えているところ）だけ。パネルの上では何もしない
+// - マウスで操作しているときだけ（スマホ・タブレットでは出さない）。「視差効果を減らす」設定の人にも出さない
+// - レンガの位置は handa.css の html の背景（220×140 の模様を 66×42px に縮めたもの）と同じ計算で求める
+//   上の段：横長のレンガ 1 個（x 1.5〜64.5, y 1.5〜19.5）
+//   下の段：半分のレンガ 3 個（x -15〜15, 18〜48, 51〜81 / y 22.5〜40.5）。目地の上では切り替えない
+---
+<div class="brick-hover" aria-hidden="true"></div>
+
+<script>
+  const layer = document.querySelector<HTMLElement>(".brick-hover");
+  const canHover = window.matchMedia("(hover: hover) and (pointer: fine)");
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const TILE_W = 66, TILE_H = 42;
+
+  // 座標（ページ全体の中の位置）から、乗っているレンガの {left, top, width, height}。目地の上なら null
+  const brickAt = (x: number, y: number) => {
+    const tx = Math.floor(x / TILE_W), ty = Math.floor(y / TILE_H);
+    const lx = x - tx * TILE_W, ly = y - ty * TILE_H;
+    const ox = tx * TILE_W, oy = ty * TILE_H;
+    if (ly >= 1.5 && ly <= 19.5) {
+      if (lx >= 1.5 && lx <= 64.5) return { left: ox + 1.5, top: oy + 1.5, width: 63, height: 18 };
+      return null;
+    }
+    if (ly >= 22.5 && ly <= 40.5) {
+      if (lx <= 15) return { left: ox - 15, top: oy + 22.5, width: 30, height: 18 };
+      if (lx >= 18 && lx <= 48) return { left: ox + 18, top: oy + 22.5, width: 30, height: 18 };
+      if (lx >= 51) return { left: ox + 51, top: oy + 22.5, width: 30, height: 18 };
+    }
+    return null;
+  };
+
+  // 白いパネルの左右の端（body::before の幅と同じ）
+  const panelEdges = () => {
+    const w = parseFloat(getComputedStyle(document.body, "::before").width) || 0;
+    const left = (document.documentElement.clientWidth - w) / 2;
+    return { left, right: left + w };
+  };
+
+  if (layer) {
+    let current: HTMLElement | null = null;
+    let key = "";
+    let edges = panelEdges();
+    let frame = 0;
+    let lastEvent: PointerEvent | null = null;
+
+    const drop = () => {
+      if (!current) return;
+      const el = current;
+      current = null;
+      key = "";
+      el.classList.remove("is-on");
+      // 元の色に戻りきったら片付ける
+      setTimeout(() => el.remove(), 1400);
+    };
+
+    const update = () => {
+      frame = 0;
+      const e = lastEvent;
+      if (!e) return;
+      // パネルの上・メニューバーなどの上では何もしない
+      const outside = e.clientX < edges.left || e.clientX > edges.right;
+      const onPage = e.target === document.documentElement || e.target === document.body || e.target === layer;
+      if (!outside || !onPage) return drop();
+      const b = brickAt(e.pageX, e.pageY);
+      if (!b) return; // 目地の上では今のレンガのまま
+      const k = `${b.left},${b.top}`;
+      if (k === key) return;
+      drop();
+      const el = document.createElement("span");
+      el.className = "brick-hover-brick";
+      el.style.cssText = `left:${b.left}px;top:${b.top}px;width:${b.width}px;height:${b.height}px`;
+      layer.append(el);
+      current = el;
+      key = k;
+      requestAnimationFrame(() => el.classList.add("is-on"));
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" || !canHover.matches || reduce.matches) return;
+      lastEvent = e;
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    document.addEventListener("pointermove", onMove, { passive: true });
+    document.documentElement.addEventListener("pointerleave", drop);
+    window.addEventListener("blur", drop);
+    window.addEventListener("resize", () => (edges = panelEdges()), { passive: true });
+    // スクロールしたら、カーソルの下のレンガが変わるので元に戻し始める（次に動かしたときに付け直す）
+    window.addEventListener("scroll", drop, { passive: true });
+  }
+</script>
+
+<style>
+  .brick-hover {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 0;
+    height: 0;
+    z-index: -1; /* 白いパネル（body::before）と同じ層。パネルの外側にしか出さないので重ならない */
+    pointer-events: none;
+  }
+  /* 背景の模様と同じ形・位置に重ねるレンガ。2 段階で濃くする：
+     1) 乗った瞬間（0.15 秒）にレンガ自体の色を赤 35% まで濃くする → 動かした軌道がわかる
+     2) 乗せ続けると、上に重ねた赤（::after）が 3 秒かけて濃くなり、合わせて赤 70% くらいまで濃くなる
+     離れたら、どちらもその時点の色から 1.2 秒かけて元の色に戻る */
+  .brick-hover :global(.brick-hover-brick) {
+    position: absolute;
+    border-radius: 1px;
+    background: #ecc3c7; /* 背景のレンガと同じ色 */
+    transition: background-color 1.2s ease-out;
+  }
+  .brick-hover :global(.brick-hover-brick::after) {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--color-accent);
+    opacity: 0;
+    transition: opacity 1.2s ease-out;
+  }
+  .brick-hover :global(.brick-hover-brick.is-on) {
+    background: color-mix(in srgb, var(--color-accent) 35%, #ecc3c7);
+    transition-duration: 0.15s;
+  }
+  .brick-hover :global(.brick-hover-brick.is-on::after) {
+    opacity: 0.54;
+    transition: opacity 3s cubic-bezier(0.3, 0, 0.6, 1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .brick-hover { display: none; }
+  }
+</style>
