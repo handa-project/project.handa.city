@@ -35,6 +35,19 @@ const tagValue = (tags: string[], ...prefixes: string[]) => {
   return undefined;
 };
 
+// 同じ種類のタグを全部（#担当/SNS #担当/デザイン → ["SNS", "デザイン"]）。付けた順のまま、重複は 1 つに
+const tagValues = (tags: string[], ...prefixes: string[]) => {
+  const out: string[] = [];
+  for (const t of tags) {
+    for (const prefix of prefixes) {
+      if (!t.toLowerCase().startsWith(`${prefix.toLowerCase()}/`)) continue;
+      const v = t.slice(prefix.length + 1).trim();
+      if (v && !out.includes(v)) out.push(v);
+    }
+  }
+  return out;
+};
+
 // 学年のタグ（#学年/B3 #学年/M1 など）を「B3」「M1」の形にそろえる。数字だけ（#学年/3）は学部として B3 にする
 export function gradeLabel(raw?: string): string | undefined {
   if (!raw) return undefined;
@@ -66,13 +79,15 @@ export const isMemberPage = (tags: string[]) => tags.some((t) => MEMBER_TAG.test
 /**
  * メンバーページのタグから、サイトに出す情報を読む。本文は読まない（本文に何を書いてもサイトには出ない）
  *   #学科/情報科学科（#dept/ も可）  #学年/B3（#grade/ も可）  #role/代表（#役職/ も可）
+ *   #担当/SNS #担当/デザイン（いくつでも。#duty/ も可）
  */
 export function memberInfo(tags: string[]) {
   const legacyLeader = tags.some((t) => ["member/leader", "role/leader"].includes(t.toLowerCase()));
   const role = tagValue(tags, "role", "役職") ?? (legacyLeader ? "代表" : undefined);
   const dept = tagValue(tags, "学科", "dept");
   const grade = gradeLabel(tagValue(tags, "学年", "grade"));
-  return { role, dept, grade, line: [dept, gradeText(grade)].filter(Boolean).join(" ") || undefined };
+  const duties = tagValues(tags, "担当", "duty");
+  return { role, dept, grade, duties, line: [dept, gradeText(grade)].filter(Boolean).join(" ") || undefined };
 }
 
 // 1 人 1 件。その人の在籍年度・学科・学年・読み方・役職を持たせる

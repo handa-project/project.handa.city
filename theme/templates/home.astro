@@ -1,10 +1,11 @@
 ---
 // HAnDA: トップページ。
 // ロゴと説明文のあと、.site の nav の順番どおりに各セクションの概要を並べる。
-//   about   … .site home.page のページ本文をそのまま表示
-//   blog    … 最新 3 件のカード
-//   works   … 最新 3 件のカード
-//   members … 一覧ページへのリンクだけ
+//   about   … .site home.page のページ本文をそのまま表示（いまはトップに出さない：HOME_HIDDEN）
+//   blog    … 最新 3 件を縦のタイムライン（新しい順・日付つき）
+//   works   … 最新 3 件のカード（いまはトップに出さない：HOME_HIDDEN）
+//   members … 一覧ページへのリンクだけ（いまはトップに出さない：HOME_HIDDEN）
+//   PV・ロゴ … お問い合わせ欄のすぐ上（lib/brand.ts）
 //   contact … 研究室と SNS のリンク
 //   page    … 1 行目の要約とリンク
 // nav が空のときは、テーマ本来の「最近のページ一覧」を出す。
@@ -23,19 +24,35 @@ import HeroSlides from "../components/HeroSlides.astro";
 import Layout from "../components/Layout.astro";
 import SectionHeader from "../components/SectionHeader.astro";
 import { loadContact, serviceMark } from "../lib/contact";
+import TimelineItem from "../components/TimelineItem.astro";
+import { formatDate, path } from "@cosense-site-kit/theme-utils";
+import { loadNews, newsLink } from "../lib/news";
+import { loadBrand } from "../lib/brand";
 import { byNewest, loadSections, postsTag, sectionInfo, worksTag } from "../lib/sections";
 import { loadSlides } from "../lib/slides";
 import { loadAboutMore } from "../lib/about";
 
-// トップのブログ・活動の欄に出す最大件数（横送りで見る）
+// トップの活動の欄に出す最大件数（横送りで見る）
 const HOME_CARDS = 9;
+// トップのブログ欄に出す件数（縦のタイムライン。新しいものが一番上）
+const HOME_POSTS = 3;
+// トップのお知らせ欄に出す件数（日付＋1 行。新しいものが一番上）
+const HOME_NEWS = 3;
+const news = (await loadNews()).slice(0, HOME_NEWS);
+// お問い合わせ欄の上に出す PV（大きく）とロゴ（下に小さく）。Cosense の「ロゴ・PV」ページから
+const brand = await loadBrand();
 
 const all = (await getCollection("pages")).sort(byNewest);
-const sections = await loadSections();
+// トップに出さない欄（メニューバーには残る）。また出したくなったらここから消す
+const HOME_HIDDEN = ["about", "works", "members"];
+const sections = (await loadSections()).filter((s) => !HOME_HIDDEN.includes(s.kind));
 const pTag = await postsTag();
 const wTag = await worksTag();
 const posts = pTag ? all.filter((e) => hasTag(e.data.tags, pTag)) : [];
 const works = all.filter((e) => hasTag(e.data.tags, wTag));
+// いちばん新しい記事（大きく出す）。公開から 30 日以内なら「NEW」、それより前なら「LATEST」
+const latest = posts[0];
+const isNew = !!latest?.data.publishedAt && Date.now() - Date.parse(latest.data.publishedAt) < 30 * 24 * 60 * 60 * 1000;
 const intros = {
   blog: (await sectionInfo("blog")).intro,
   works: (await sectionInfo("works")).intro,
@@ -78,7 +95,46 @@ const heroLogo = existsSync(join(process.cwd(), "public", "logo-full.png")) ? `$
     </section>
   )}
 
+  {/* お知らせ：写真のすぐ下に、日付＋1 行の短いタイムライン（お知らせが無いあいだは出さない） */}
+  {news.length > 0 && (
+    <section class="home-section is-news">
+      <div class="home-news">
+        <p class="home-news-label">News</p>
+        <ol class="timeline home-news-list">
+          {news.map((e) => <TimelineItem entry={e} href={newsLink(e)} compact />)}
+        </ol>
+      </div>
+      <a class="more-link" href={`${base}/news`}>お知らせ一覧へ <span aria-hidden="true">→</span></a>
+    </section>
+  )}
+
   {sections.map((s) => (
+    <Fragment>
+    {/* ロゴ・PV：お問い合わせ欄のすぐ上。ほかの欄と同じ見出しを付け、PV は白いふち＋影で「貼ってある」雰囲気に（傾けない）。
+        その下にロゴを小さく並べる */}
+    {s.kind === "contact" && (brand.file || brand.videos.length > 0 || brand.logos.length > 0) && (
+      <section class="home-section is-brand">
+        <SectionHeader as="h2" en="Movie" title="PV" />
+        {/* 動画ファイル：音なしで自動再生・繰り返し（画面に見えているあいだだけ再生。動きを減らす設定の人には自動再生しない） */}
+        {brand.file && (
+          <div class="brand-video">
+            <video class="brand-pv" src={brand.file.src} poster={brand.file.poster} muted loop playsinline controls preload="metadata" aria-label="HAnDA Project の PV" data-autoplay></video>
+          </div>
+        )}
+        {brand.videos.length > 0 && <div class="brand-video"><PageContent blocks={brand.videos as never} /></div>}
+        {brand.logos.length > 0 && (
+          <ul class="brand-logos">
+            {brand.logos.map((l) => (
+              <li>
+                <figure class="brand-logo">
+                  <span class="brand-logo-img"><img src={l.src} alt={`HAnDA Project のロゴ${l.label ? `（${l.label}）` : ""}`} loading="lazy" decoding="async" /></span>
+                </figure>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    )}
     <section class:list={["home-section", `is-${s.kind}`]}>
       {s.kind === "about" && s.entry && (
         <Fragment>
@@ -104,7 +160,32 @@ const heroLogo = existsSync(join(process.cwd(), "public", "logo-full.png")) ? `$
         <Fragment>
           <SectionHeader as="h2" en={s.en} title={s.ja} lead={intros.blog} />
           {posts.length > 0
-            ? <div class="carousel" data-carousel style="--per: 3"><ul class="card-grid carousel-track">{posts.slice(0, HOME_CARDS).map((e) => <Card entry={e} />)}</ul><button type="button" class="carousel-btn is-prev" aria-label="前へ" hidden><span aria-hidden="true"></span></button><button type="button" class="carousel-btn is-next" aria-label="次へ" hidden><span aria-hidden="true"></span></button></div>
+            ? (
+              <ol class="timeline blog-feed">
+                {/* いちばん新しい記事だけ大きく（左に写真、右に NEW・日付・タイトル・一言）。
+                    残りと同じ縦の線に乗せて、1 本の流れに見せる */}
+                <li class="timeline-item is-featured">
+                <a class="blog-latest" href={path(latest.data.slug)}>
+                  <span class="blog-latest-thumb">
+                    {latest.data.image
+                      ? <img src={latest.data.image} alt="" loading="lazy" decoding="async" />
+                      : <img class="is-placeholder" src={`${base}/card-placeholder.png`} alt="" aria-hidden="true" loading="lazy" decoding="async" />}
+                  </span>
+                  <span class="blog-latest-body">
+                    <span class="blog-latest-meta">
+                      <span class="blog-latest-badge">{isNew ? "NEW" : "LATEST"}</span>
+                      {latest.data.publishedAt && <time datetime={latest.data.publishedAt}>{formatDate(latest.data.publishedAt)}</time>}
+                    </span>
+                    <span class="blog-latest-title">{latest.data.title}</span>
+                    {latest.data.summary && <span class="blog-latest-summary">{latest.data.summary}</span>}
+                    <span class="blog-latest-more">続きを読む <span aria-hidden="true">→</span></span>
+                  </span>
+                </a>
+                </li>
+                {/* 残りは日付＋1 行の短いタイムライン（同じ線の続き） */}
+                {posts.slice(1, HOME_POSTS).map((e) => <TimelineItem entry={e} compact />)}
+              </ol>
+            )
             : <p class="home-empty">まだ記事がありません。</p>}
           <a class="more-link" href={s.href}>{s.ja}一覧へ <span aria-hidden="true">→</span></a>
         </Fragment>
@@ -156,10 +237,20 @@ const heroLogo = existsSync(join(process.cwd(), "public", "logo-full.png")) ? `$
         </Fragment>
       )}
     </section>
+    </Fragment>
   ))}
 </Layout>
 
 <script>
+  // PV：画面に見えているあいだだけ音なしで再生する（見えなくなったら止める）。
+  // 「視差効果を減らす」設定の人には自動再生しない（再生ボタンで見られる）
+  const pv = document.querySelector<HTMLVideoElement>("video[data-autoplay]");
+  if (pv && !matchMedia("(prefers-reduced-motion: reduce)").matches && "IntersectionObserver" in window) {
+    new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) pv.play().catch(() => {});
+      else if (pv.muted) pv.pause(); // 音を出して見ている人は止めない
+    }, { threshold: 0.4 }).observe(pv);
+  }
   // ABOUT・ブログ・活動のカードの左右送り（入りきらないときだけ矢印を出す）
   document.querySelectorAll<HTMLElement>("[data-carousel]").forEach((root) => {
     const list = root.querySelector<HTMLElement>(".carousel-track");
@@ -309,6 +400,80 @@ const heroLogo = existsSync(join(process.cwd(), "public", "logo-full.png")) ? `$
   .home-section:last-child { border-bottom: none; }
   .home-section.is-link { display: none; }
   .home-empty { color: var(--color-text-muted); }
+  /* ロゴ・PV：PV は横幅いっぱい（16:9）。ロゴは下に小さく横並び */
+  /* ブログ：いちばん新しい記事のカード（左に写真、右に文字）。スマホでは写真が上 */
+  .blog-latest {
+    display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    border: 1px solid var(--color-border); border-radius: 10px; overflow: hidden;
+    background: var(--color-bg); color: var(--color-text); text-decoration: none;
+    transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease), transform 0.15s var(--ease);
+  }
+  .blog-latest:hover { text-decoration: none; border-color: var(--color-accent); box-shadow: 0 6px 18px rgb(0 0 0 / 0.06); transform: translateY(-2px); }
+  .blog-latest-thumb { aspect-ratio: 16 / 10; background: var(--color-bg-soft); display: grid; place-items: center; overflow: hidden; }
+  .blog-latest-thumb img { width: 100%; height: 100%; object-fit: cover; margin: 0; }
+  .blog-latest-thumb img.is-placeholder { width: auto; height: 3.5rem; object-fit: contain; }
+  .blog-latest-body { display: flex; flex-direction: column; justify-content: center; gap: 0.5rem; padding: 1.5rem 1.75rem; }
+  .blog-latest-meta { display: flex; align-items: center; gap: 0.75rem; }
+  .blog-latest-badge {
+    padding: 0.1rem 0.5rem; border-radius: 2px; background: var(--color-accent); color: #fff;
+    font-family: "Oswald", var(--font-sans); font-size: 0.75rem; letter-spacing: 0.12em;
+  }
+  .blog-latest-meta time { font-family: "Oswald", var(--font-sans); font-size: 0.9rem; letter-spacing: 0.06em; color: var(--color-accent); }
+  .blog-latest-title { font-size: 1.3rem; font-weight: 700; line-height: 1.45; }
+  .blog-latest:hover .blog-latest-title { color: var(--color-accent); }
+  .blog-latest-summary {
+    font-size: 0.9rem; color: var(--color-text-muted); line-height: 1.7;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .blog-latest-more { margin-top: 0.25rem; font-size: 0.85rem; font-weight: 600; color: var(--color-accent); }
+  /* 大きいカードも線の上に乗せる：点はカードの縦の真ん中。下の短い行との間を少しあける */
+  .blog-feed .is-featured { padding-bottom: 0.75rem; }
+  .blog-feed .is-featured::before { top: 50%; width: 0.85rem; height: 0.85rem; z-index: 1; }
+  /* 線は最新の点から下へ始める（点より上の線は隠す） */
+  .blog-feed .is-featured::after {
+    content: ""; position: absolute; left: calc(-1.5rem + 0.35rem - 1px); top: -1rem;
+    width: 4px; height: calc(50% + 1rem); background: var(--color-bg);
+  }
+  @media (max-width: 720px) {
+    .blog-latest { grid-template-columns: 1fr; }
+    .blog-latest-body { padding: 1rem 1.1rem 1.25rem; }
+    .blog-latest-title { font-size: 1.1rem; }
+  }
+
+  /* PV の見出しは下の線なし（すぐ下の動画が区切りになるので） */
+  .is-brand :global(.section-header) { border-bottom: none; padding-bottom: 0; }
+  /* PV：本文の「貼ってある写真」と同じ白いふち＋影（傾けない・画鋲なし） */
+  .brand-video {
+    padding: 10px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.14), 0 10px 24px -6px rgb(0 0 0 / 0.16);
+  }
+  .is-brand .brand-video :global(.page-content > *) { margin: 0; }
+  .brand-pv { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #000; }
+  .is-brand .brand-video :global(iframe) { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border: 0; }
+  /* ロゴ：高さをそろえて横に並べる */
+  .brand-logos {
+    list-style: none; margin: 2rem 0 0; padding: 0;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1.25rem 2.5rem;
+  }
+  .brand-logo { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 0.45rem; }
+  .brand-logo-img { height: 3.25rem; display: flex; align-items: center; }
+  .brand-logo img { display: block; max-height: 100%; width: auto; max-width: 13rem; }
+  @media (max-width: 540px) {
+    .brand-video { padding: 6px; }
+    .brand-logos { gap: 1rem 1.5rem; }
+    .brand-logo-img { height: 2.5rem; }
+    .brand-logo img { max-width: 10rem; }
+  }
+  /* お知らせ：左に「News」の小さな見出し、右に日付＋1 行のタイムライン。スマホでは縦に積む */
+  .home-news { display: grid; grid-template-columns: 6rem 1fr; gap: 0.5rem 1rem; align-items: start; }
+  .home-news-label { margin: 0.45rem 0 0; font-family: "Oswald", var(--font-sans); font-size: 1rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-accent); }
+  .is-news .more-link { margin-top: 0.75rem; }
+  .home-section.is-news { padding: 2rem 0; }
+  @media (max-width: 720px) {
+    .home-news { grid-template-columns: 1fr; }
+  }
+
 
   /* メンバー：リンクだけの控えめなカード */
   .home-banner {
@@ -351,9 +516,10 @@ const heroLogo = existsSync(join(process.cwd(), "public", "logo-full.png")) ? `$
   .home-account {
     --c: var(--color-accent);
     display: inline-flex;
-    align-items: baseline;
+    align-items: center;
     gap: 0.5rem;
     padding: 0.7rem 1.2rem;
+    line-height: 1.5;
     border-radius: 4px; /* ボタンは角を少し残す（レンガの角くらい） */
     background: var(--c);
     color: #fff;
@@ -368,7 +534,8 @@ const heroLogo = existsSync(join(process.cwd(), "public", "logo-full.png")) ? `$
     background: linear-gradient(45deg, #feda75 0%, #fa7e1e 22%, #d62976 50%, #962fbf 75%, #4f5bd5 100%);
   }
   .home-account.is-tiktok { --c: #010101; }
-  .home-account.is-x b { font-family: var(--font-sans); font-size: 1.15rem; }
+  /* X の記号（𝕏）は数学用の文字で行の高さが大きいフォントになることがあるので、高さを 1 行ぶんに固定してほかのボタンとそろえる */
+  .home-account.is-x b { font-family: var(--font-sans); font-size: 1.15rem; line-height: 1; display: inline-flex; align-items: center; height: 1.35rem; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .home-account.is-tiktok b { text-shadow: -1.5px -1.5px 0 #25f4ee, 1.5px 1.5px 0 #fe2c55; }
   .home-account.is-youtube { --c: #ff0000; }
@@ -376,5 +543,5 @@ const heroLogo = existsSync(join(process.cwd(), "public", "logo-full.png")) ? `$
   .home-account.is-mail { --c: var(--color-bg); color: var(--color-text); border: 1.5px solid var(--color-text); }
   a.home-account:hover { text-decoration: none; transform: translateY(-2px); filter: brightness(1.08); }
   .home-account.is-pending { opacity: 0.45; }
-  .home-account b { font-family: "Oswald", var(--font-sans); font-size: 1.05rem; letter-spacing: 0.06em; text-transform: uppercase; }
+  .home-account b { font-family: "Oswald", var(--font-sans); font-size: 1.05rem; line-height: 1.35rem; letter-spacing: 0.06em; text-transform: uppercase; }
 </style>

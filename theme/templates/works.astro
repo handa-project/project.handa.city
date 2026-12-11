@@ -8,8 +8,12 @@
 //   - タグ: #publish #works  （日付は表示しない。並び順に使いたいときは #published/2026-08-01）
 //   - 年度（4月〜翌3月）ごとに見出しを付けて区切る。年度は #年度/2026 のタグで指定する
 //     （無ければ上の日付、それも無ければページを作った日で決まる）
-//   - 種類で分けたいときは #works/3D などを足すと絞り込みボタンが出る
+//   - 種類で分けたいときは #works/Web などを足すと絞り込みボタンが出る。
+//     ボタンは handa.config.ts の works.groups のまとまり（制作物：Web・体験・展示・ゲーム／運営：デザイン・映像・広報）ごとに並ぶ。
+//     ロゴ・PV・SNS 運用のような「作品ではない活動」も、#works/デザイン #works/映像 #works/広報 を付ければ「運営」に並ぶ
+//   （サイトのロゴと PV そのものは、トップのお問い合わせ欄の上に出す：lib/brand.ts）
 import { getCollection } from "astro:content";
+import { handaConfig } from "../lib/config";
 import { hasTag } from "@cosense-site-kit/theme-utils";
 import Card from "../components/Card.astro";
 import Layout from "../components/Layout.astro";
@@ -30,6 +34,22 @@ const categoriesOf = (tags: string[]) =>
   tags.filter((t) => t.toLowerCase().startsWith(prefix)).map((t) => t.slice(prefix.length));
 const categories = [...new Set(works.flatMap((e) => categoriesOf(e.data.tags)))];
 
+// 種類をまとまり（制作物・運営）に分ける。ページがある種類だけ、config に書いた順で。
+// config に無い種類は最初のまとまりの後ろに付ける。種類が 1 つも無いまとまりは出さない
+const groupCfg = handaConfig.works?.groups ?? [];
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const listed = (c: string) => groupCfg.some((g) => g.types.some((t) => same(t, c)));
+const catGroups = groupCfg
+  .map((g, i) => ({
+    label: g.label,
+    types: [
+      ...g.types.flatMap((t) => categories.filter((c) => same(c, t))),
+      ...(i === 0 ? categories.filter((c) => !listed(c)) : []),
+    ],
+  }))
+  .filter((g) => g.types.length > 0);
+if (catGroups.length === 0 && categories.length > 0) catGroups.push({ label: "", types: categories });
+
 // 年度ごとのまとまり（新しい年度から。同じ年度の中は新しい順）
 const yearOf = (e: (typeof works)[number]) => entryFiscalYear(e.data) ?? 0;
 works.sort((a, b) => yearOf(b) - yearOf(a) || byNewest(a, b));
@@ -46,7 +66,15 @@ const groups = groupByFiscalYear(works, (e) => entryFiscalYear(e.data));
         {categories.length > 0 && (
           <div class="works-cats" role="group" aria-label="種類で絞り込み">
             <button type="button" class="works-filter is-active" data-filter="">すべて</button>
-            {categories.map((c) => <button type="button" class="works-filter" data-filter={c}>{c}</button>)}
+            {catGroups.map((g) => (
+              <span class="works-cat-group" role="group" aria-label={g.label || undefined}>
+                {/* まとまりの名前のボタン：そのまとまりの種類をまとめて表示 */}
+                {g.label && catGroups.length > 1 && (
+                  <button type="button" class="works-filter works-filter--group" data-filter={g.types.join("|")}>{g.label}</button>
+                )}
+                {g.types.map((c) => <button type="button" class="works-filter" data-filter={c}>{c}</button>)}
+              </span>
+            ))}
           </div>
         )}
         {/* 年度で絞り込み（年度が 1 つだけでも出す） */}
@@ -86,7 +114,8 @@ const groups = groupByFiscalYear(works, (e) => entryFiscalYear(e.data));
       const yearOk = !year || group.dataset.fy === year;
       let any = false;
       group.querySelectorAll<HTMLElement>("li[data-cats]").forEach((el) => {
-        const show = yearOk && (!cat || (el.dataset.cats ?? "").includes(`|${cat}|`));
+        // cat は「Web」のような 1 つの種類か、まとまりのボタンなら「デザイン|映像|広報」のように複数
+        const show = yearOk && (!cat || cat.split("|").some((c) => (el.dataset.cats ?? "").includes(`|${c}|`)));
         el.style.display = show ? "" : "none";
         if (show) any = true;
       });
@@ -116,7 +145,9 @@ const groups = groupByFiscalYear(works, (e) => entryFiscalYear(e.data));
     gap: 0.75rem 1rem;
     margin: -1rem 0 2rem;
   }
-  .works-cats { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .works-cats { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; }
+  /* まとまり（制作物・運営）ごとにボタンを寄せ、まとまりの間は細い線で区切る */
+  .works-cat-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding-left: 0.9rem; border-left: 1px solid var(--color-divider, var(--color-border)); }
   /* 年度のプルダウン（components/YearPicker.astro）は右端に寄せる。スマホではボタンの下の行の左端 */
   .works-filters :global(.works-year) { margin-left: auto; }
   @media (max-width: 720px) {
@@ -135,6 +166,9 @@ const groups = groupByFiscalYear(works, (e) => entryFiscalYear(e.data));
     font-size: 0.85rem;
     cursor: pointer;
   }
+  /* まとまりの名前のボタンは地の色なし・枠なしで見出しのように */
+  .works-filter--group { min-width: 0; padding-inline: 0.3rem; border-color: transparent; background: none; color: var(--color-text-muted); font-weight: 600; letter-spacing: 0.06em; }
+  .works-filter--group:hover { color: var(--color-accent); }
   .works-filter.is-active { background: var(--color-accent); border-color: var(--color-accent); color: #fff; }
   .works-empty { color: var(--color-text-muted); }
 </style>

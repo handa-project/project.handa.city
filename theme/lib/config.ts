@@ -17,9 +17,10 @@ export const handaConfig = config as unknown as {
   site: { title: string; description?: string };
   nav: NavItem[];
   home: { about?: string; slides?: string };
-  intros: Partial<Record<"blog" | "works" | "members", string>>;
-  tags: { blog: string; works: string };
+  intros: Partial<Record<"blog" | "works" | "members" | "news", string>>;
+  tags: { blog: string; works: string; news?: string };
   members?: { departments?: string[]; roles?: string[] };
+  works?: { groups?: { label: string; types: string[] }[]; brandPage?: string };
   blogPageSize?: number;
   copyright: { holder: string };
   policies: Policy[];

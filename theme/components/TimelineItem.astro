@@ -1,0 +1,82 @@
+---
+// HAnDA: 縦のタイムラインの 1 件（ブログ・お知らせで共通）。
+// 親で <ol class="timeline"> に入れて使う。年度の区切りは <li class="timeline-year"> を間に挟む。
+//   左に縦の線と点、点の横に日付・タイトル・一言。写真があれば右端に小さく。
+//   href を渡すとそこへ飛ぶ（お知らせの外部リンクなど。外部なら ↗ を付けて新しいタブで開く）
+//   compact: 一言と写真を出さない（トップのお知らせ用の短い 1 行）
+import type { CollectionEntry } from "astro:content";
+import { formatDate, path } from "@cosense-site-kit/theme-utils";
+
+interface Props {
+  entry: CollectionEntry<"pages">;
+  href?: string;
+  compact?: boolean;
+}
+const { entry, href, compact = false } = Astro.props;
+const { slug, title, summary, image, publishedAt } = entry.data;
+const external = !!href && /^https?:\/\//i.test(href);
+const link = href ?? path(slug);
+---
+<li class:list={["timeline-item", { "is-compact": compact }]}>
+  <a class="timeline-link" href={link} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined}>
+    <span class="timeline-text">
+      {publishedAt && <time class="timeline-date" datetime={publishedAt}>{formatDate(publishedAt)}</time>}
+      <span class="timeline-title">{title}{external && <span class="timeline-ext" aria-label="（外部サイト）"> ↗</span>}</span>
+      {!compact && summary && <span class="timeline-summary">{summary}</span>}
+    </span>
+    {!compact && image && <span class="timeline-thumb"><img src={image} alt="" loading="lazy" decoding="async" /></span>}
+  </a>
+</li>
+
+<style is:global>
+  /* 縦のタイムライン。左に縦の線（下に行くほど薄く）と点。いちばん新しいものの点だけ塗りつぶす */
+  .timeline { list-style: none; margin: 0; padding: 0 0 0 1.5rem; position: relative; }
+  .timeline::before {
+    content: ""; position: absolute; left: 0.35rem; top: 0.6rem; bottom: 0.6rem;
+    width: 2px; background: linear-gradient(var(--color-accent), color-mix(in srgb, var(--color-accent) 15%, transparent));
+  }
+  .timeline-item { position: relative; }
+  .timeline-item::before {
+    content: ""; position: absolute; left: calc(-1.5rem + 0.35rem + 1px); top: 1.35rem;
+    width: 0.7rem; height: 0.7rem; border-radius: 50%; transform: translate(-50%, -50%);
+    background: var(--color-bg); box-shadow: inset 0 0 0 2px var(--color-accent);
+  }
+  .timeline > .timeline-item:first-child::before,
+  .timeline > .timeline-year:first-child + .timeline-item::before { background: var(--color-accent); }
+  .timeline-link {
+    display: flex; align-items: center; gap: 1.25rem;
+    padding: 0.85rem 0.9rem; border-radius: 8px;
+    color: var(--color-text); text-decoration: none;
+    transition: background-color 0.15s var(--ease);
+  }
+  .timeline-link:hover { text-decoration: none; background: var(--color-bg-soft); }
+  .timeline-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+  .timeline-date { font-family: "Oswald", var(--font-sans); font-size: 0.85rem; letter-spacing: 0.06em; color: var(--color-accent); }
+  .timeline-title { font-weight: 700; line-height: 1.45; }
+  .timeline-link:hover .timeline-title { color: var(--color-accent); }
+  .timeline-ext { font-weight: 400; color: var(--color-text-muted); }
+  .timeline-summary {
+    font-size: 0.85rem; color: var(--color-text-muted); line-height: 1.6;
+    display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  /* 写真は右端に小さく（サムネイル程度）。枠の大きさを決めて、中の写真は切り抜いて収める */
+  .timeline-thumb { flex: 0 0 auto; width: 4.5rem; height: 3rem; border-radius: 4px; overflow: hidden; background: var(--color-bg-soft); }
+  .timeline-thumb img { display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; margin: 0; }
+  /* 短い 1 行（トップのお知らせ）：日付とタイトルを横に並べる */
+  .timeline-item.is-compact .timeline-link { padding: 0.5rem 0.9rem; }
+  .timeline-item.is-compact::before { top: 1rem; }
+  .timeline-item.is-compact .timeline-text { flex-direction: row; align-items: baseline; gap: 1rem; }
+  .timeline-item.is-compact .timeline-date { flex: 0 0 auto; }
+  .timeline-item.is-compact .timeline-title { font-weight: 500; }
+  /* 年度の区切り（一覧ページ）：線の上に年度の見出し */
+  .timeline-year { position: relative; padding: 1.5rem 0 0.25rem 0.9rem; }
+  .timeline-year:first-child { padding-top: 0; }
+  .timeline-year .fy-heading { margin: 0; }
+  @media (max-width: 540px) {
+    .timeline-link { gap: 0.75rem; padding: 0.7rem 0.5rem; }
+    .timeline-thumb { width: 3.75rem; height: 2.5rem; }
+    .timeline-item.is-compact .timeline-link { padding: 0.45rem 0.5rem; }
+    .timeline-item.is-compact .timeline-text { flex-direction: column; gap: 0.1rem; }
+    .timeline-item.is-compact::before { top: 1.1rem; }
+  }
+</style>

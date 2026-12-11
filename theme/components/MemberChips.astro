@@ -1,6 +1,7 @@
 ---
 // HAnDA: メンバーの役職・学科・学年を小さなラベル（チップ）で並べる。値はタグから（lib/members.ts の memberInfo）
 //   - 地の色なし・細い線の控えめなラベル。学科だけ文字を赤に
+//   - 担当（#担当/SNS など）は「担当」の小さな見出しを付けて同じ行の後ろに並べる（プロフィールだけで渡す）
 //   - 一覧（members.astro）は学科ごとに見出しがあるので学科のチップを出さない（showDept={false}）
 import { gradeText } from "../lib/members";
 
@@ -8,19 +9,26 @@ interface Props {
   dept?: string;
   grade?: string; // B3・M1 など
   role?: string;
+  duties?: string[];
   showDept?: boolean;
   size?: "sm" | "md";
 }
-const { dept, grade, role, showDept = true, size = "sm" } = Astro.props;
+const { dept, grade, role, duties = [], showDept = true, size = "sm" } = Astro.props;
 const m = grade?.match(/^([BMD])(\d)$/);
 const kind = m?.[1].toLowerCase();
 const n = m ? Math.min(Number(m[2]), 4) : 0;
 ---
-{(role || (showDept && dept) || grade) && (
+{(role || (showDept && dept) || grade || duties.length > 0) && (
   <span class:list={["mchips", `mchips--${size}`]}>
     {role && <span class="mchip mchip--role">{role}</span>}
     {showDept && dept && <span class="mchip mchip--dept">{dept}</span>}
     {grade && <span class:list={["mchip", "mchip--grade", kind && `mchip--${kind}`]} style={n ? `--g:${n}` : undefined}>{gradeText(grade)}</span>}
+    {duties.length > 0 && (
+      <span class="mchips-duty">
+        <span class="mchip-label">担当</span>
+        {duties.map((d) => <span class="mchip mchip--duty">{d}</span>)}
+      </span>
+    )}
   </span>
 )}
 
@@ -43,5 +51,10 @@ const n = m ? Math.min(Number(m[2]), 4) : 0;
   .mchips--md .mchip { font-size: 0.76rem; padding: 0 0.45rem; }
   /* 役職（代表など）だけ少し目立たせる：薄い赤の地に赤い文字 */
   .mchip--role { color: #b3142a; background: color-mix(in srgb, var(--color-accent) 12%, #fff); font-weight: 600; box-shadow: none; }
+  /* 担当：小さな「担当」の見出し＋いつもの控えめなラベル。役職・学科・学年とは少し間をあける */
+  .mchips-duty { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.2rem; margin-left: 0.5rem; }
+  .mchip-label { font-size: 0.66rem; color: var(--color-text-muted); letter-spacing: 0.08em; margin-right: 0.1rem; }
+  .mchips--md .mchip-label { font-size: 0.72rem; }
+  .mchip--duty { color: var(--color-text-soft); }
   .mchip--dept { color: color-mix(in srgb, var(--color-accent) 80%, #666); }
 </style>
